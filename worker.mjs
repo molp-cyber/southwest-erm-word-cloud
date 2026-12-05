@@ -10,13 +10,13 @@ function audience() {
     const button = form.querySelector('button');
     button.disabled = true;
     try {
-      let id = localStorage.swaVoteId || Array.from(crypto.getRandomValues(new Uint8Array(18)), n => n.toString(16).padStart(2,'0')).join('');
-      localStorage.swaVoteId = id;
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(18)), n => n.toString(16).padStart(2,'0')).join('');
+      
       const answers = Array.from(form.querySelectorAll('input'), input => input.value.trim());
-      const result = await fetch('/vote', {method:'POST',body:JSON.stringify({id,answers})});
+      const result = await fetch('/vote', {method:'POST',body:JSON.stringify({id,answers,submissionId:id})});
       if (!result.ok) throw Error();
       document.querySelector('#status').textContent = 'Both answers are on the board.';
-      button.textContent = 'Update answers';
+      form.reset(); button.textContent = 'Send more answers';
     } catch {
       document.querySelector('#status').textContent = 'Check both answers and your connection, then try again.';
     } finally { button.disabled = false; }
@@ -44,7 +44,7 @@ function presenter() {
         node.style.justifySelf = ['start','center','end'][Math.floor(Math.random()*3)];
         box.append(node);
       }
-      node.style.fontSize = (1.22 + Math.min(1.55,Math.log2(count)*.32))+'rem';
+      node.style.fontSize = (2.5 + Math.min(1.5,Math.log2(count)*.45))+'rem';
     }
   }
   async function refresh() {
@@ -54,7 +54,7 @@ function presenter() {
       const clouds = await response.json();
       document.querySelectorAll('.cloud').forEach((box,i)=>draw(box,clouds[i]));
       const n = clouds[0].reduce((sum,row)=>sum+row[1],0);
-      document.querySelector('#status').textContent = n+' participant'+(n===1?'':'s');
+      document.querySelector('#status').textContent = n+' submission'+(n===1?'':'s');
     } catch { document.querySelector('#status').textContent = 'Reconnecting…'; }
     setTimeout(refresh,2000);
   }
@@ -79,7 +79,7 @@ export default {async fetch(request,env) {
     try { data=await request.json(); } catch {return new Response(null,{status:400});}
     if(!data || !/^[-a-f0-9]{36}$/.test(data.id) || !Array.isArray(data.answers) || data.answers.length!==2 || data.answers.some(a=>typeof a!=='string'||!a.trim()||a.length>40)) return new Response(null,{status:400});
     const [first,second]=data.answers.map(a=>a.trim().replace(/\s+/g,' ').toLowerCase());
-    await env.BUCKET.put('pairs/'+data.id,'',{customMetadata:{first,second}});
+    await env.BUCKET.put('pairs/'+(data.submissionId === data.id ? data.id : crypto.randomUUID()),'',{customMetadata:{first,second}});
     return new Response(null,{status:204});
   }
   if(path==='/results'){
